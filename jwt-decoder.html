@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JWT Decoder — arhat.dev</title>
+<meta name="description" content="JWT token'ı decode et, payload'u analiz et, güvenlik açıklarını tespit et.">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #0f0f1a;
+    --surface2: #131320;
+    --surface3: #181828;
+    --border: rgba(123,110,246,0.16);
+    --border2: rgba(123,110,246,0.32);
+    --accent: #7b6ef6;
+    --accent2: #a78bfa;
+    --green: #34d399;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --cyan: #22d3ee;
+    --text: #f0eff5;
+    --muted: #9997aa;
+    --dim: #5a5870;
+    --mono: 'JetBrains Mono', monospace;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.025) 2px, rgba(0,0,0,0.025) 4px);
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  .header {
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    padding: 1rem 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo { font-family: var(--mono); font-size: 13px; color: var(--accent2); }
+  .logo span { color: var(--green); }
+
+  .header-badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  .hero {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 2.5rem 1.5rem 1.5rem;
+    text-align: center;
+  }
+
+  .hero-eyebrow {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+  }
+  .hero-eyebrow::before { content: '// '; color: var(--dim); }
+
+  h1 {
+    font-size: clamp(24px, 4vw, 36px);
+    font-weight: 300;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.5rem;
+  }
+
+  h1 em {
+    font-style: normal;
+    font-weight: 600;
+    background: linear-gradient(90deg, var(--accent2), var(--cyan));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .hero-sub {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--dim);
+  }
+
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+  }
+
+  /* INPUT */
+  .input-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+  }
+
+  .input-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tw-dots { display: flex; gap: 6px; }
+  .tw-dot { width: 9px; height: 9px; border-radius: 50%; }
+  .d-r { background: #ff5f57; }
+  .d-a { background: #febc2e; }
+  .d-g { background: #28c840; }
+
+  .tw-title { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+
+  .sample-btns {
+    display: flex;
+    gap: 6px;
+  }
+
+  .sample-btn {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 3px 9px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--dim);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .sample-btn:hover { border-color: var(--accent); color: var(--accent2); }
+
+  #jwt-input {
+    width: 100%;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    padding: 1.25rem 1.5rem;
+    resize: vertical;
+    min-height: 100px;
+    line-height: 1.6;
+  }
+
+  #jwt-input::placeholder { color: var(--dim); }
+
+  /* JWT colored display */
+  .jwt-visual {
+    padding: 0.75rem 1.5rem;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.8;
+    word-break: break-all;
+  }
+
+  .jwt-part-header    { color: var(--red); }
+  .jwt-part-payload   { color: #a78bfa; }
+  .jwt-part-signature { color: var(--cyan); }
+  .jwt-dot            { color: var(--dim); }
+
+  .input-footer {
+    display: flex;
+    gap: 8px;
+    padding: 0.75rem 1.5rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .decode-btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 9px 22px;
+    background: var(--accent);
+    border: none;
+    border-radius: 5px;
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.15s;
+    letter-spacing: 0.04em;
+  }
+  .decode-btn:hover { background: var(--accent2); }
+
+  .clear-btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 9px 16px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--dim);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .clear-btn:hover { border-color: var(--border2); color: var(--text); }
+
+  /* RESULTS */
+  .results { display: none; }
+  .results.show { display: block; }
+
+  .results-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  @media (max-width: 640px) { .results-grid { grid-template-columns: 1fr; } }
+
+  .result-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .rc-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .rc-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+  }
+
+  .rc-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .rc-body {
+    padding: 1rem 1.25rem;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.9;
+  }
+
+  .field-row {
+    display: flex;
+    gap: 10px;
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    flex-wrap: wrap;
+  }
+  .field-row:last-child { border-bottom: none; }
+
+  .field-key { color: var(--accent2); min-width: 80px; flex-shrink: 0; }
+  .field-val { color: var(--text); word-break: break-all; flex: 1; }
+  .field-val.green { color: var(--green); }
+  .field-val.red   { color: var(--red); }
+  .field-val.amber { color: var(--amber); }
+  .field-val.dim   { color: var(--dim); }
+
+  /* Security Analysis */
+  .security-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 1rem;
+  }
+
+  .sc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .sc-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .sc-score {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .sc-body { padding: 1rem 1.25rem; }
+
+  .check-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    font-size: 13px;
+  }
+  .check-item:last-child { border-bottom: none; }
+
+  .check-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+  .check-text { flex: 1; }
+  .check-title { color: var(--text); font-size: 13px; margin-bottom: 2px; }
+  .check-desc  { color: var(--muted); font-size: 11.5px; line-height: 1.5; font-family: var(--mono); }
+
+  /* Raw JSON */
+  .raw-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .raw-body {
+    padding: 1rem 1.25rem;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.75;
+    overflow-x: auto;
+    white-space: pre;
+    color: var(--muted);
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .raw-body::-webkit-scrollbar { width: 4px; height: 4px; }
+  .raw-body::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 2px; }
+
+  .json-key    { color: var(--accent2); }
+  .json-str    { color: var(--green); }
+  .json-num    { color: var(--amber); }
+  .json-bool   { color: var(--cyan); }
+  .json-null   { color: var(--dim); }
+
+  /* Error */
+  .error-box {
+    background: rgba(248,113,113,0.06);
+    border: 1px solid rgba(248,113,113,0.25);
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--red);
+  }
+
+  footer {
+    text-align: center;
+    padding: 2rem;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--dim);
+    border-top: 1px solid var(--border);
+  }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--accent2); }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="logo">arhat<span>@</span>dev:~$ jwt-decoder</div>
+  <div class="header-badge"><span class="live-dot"></span>client-side · veri gönderilmez</div>
+</header>
+
+<div class="hero">
+  <div class="hero-eyebrow">json web token analyzer</div>
+  <h1>JWT token'ını <em>decode et</em>,<br>güvenliğini analiz et.</h1>
+  <p class="hero-sub">// header · payload · signature · expiry · security checks</p>
+</div>
+
+<div class="container">
+
+  <div class="input-section">
+    <div class="input-topbar">
+      <div class="tw-dots">
+        <span class="tw-dot d-r"></span>
+        <span class="tw-dot d-a"></span>
+        <span class="tw-dot d-g"></span>
+      </div>
+      <span class="tw-title">jwt_input.txt</span>
+      <div class="sample-btns">
+        <button class="sample-btn" onclick="loadSample('hs256')">HS256 örnek</button>
+        <button class="sample-btn" onclick="loadSample('none')">none alg</button>
+        <button class="sample-btn" onclick="loadSample('expired')">süresi dolmuş</button>
+      </div>
+    </div>
+
+    <textarea id="jwt-input" placeholder="JWT token buraya yapıştır...&#10;&#10;eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c" oninput="liveUpdate()"></textarea>
+
+    <div class="jwt-visual" id="jwt-visual" style="display:none;"></div>
+
+    <div class="input-footer">
+      <button class="decode-btn" onclick="decode()">Decode Et ↗</button>
+      <button class="clear-btn" onclick="clearAll()">Temizle</button>
+    </div>
+  </div>
+
+  <div class="results" id="results"></div>
+
+</div>
+
+<footer>
+  <a href="https://arhatbasut.com">arhatbasut.com</a> &nbsp;·&nbsp; jwt-decoder v1.0 &nbsp;·&nbsp; tüm işlemler tarayıcıda yapılır · veri gönderilmez
+</footer>
+
+<script>
+const SAMPLES = {
+  hs256: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFyaGF0IEJhc3V0IiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjk5OTk5OTk5OTksInJvbGUiOiJ1c2VyIiwiZW1haWwiOiJhcmhhdEBleGFtcGxlLmNvbSJ9.abc123signature',
+  none: 'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkhhY2tlciIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTUxNjIzOTAyMn0.',
+  expired: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5ODc2NTQzMjEiLCJuYW1lIjoiVGVzdCBVc2VyIiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjE1MTYyMzkwMjN9.expired_signature_here'
+};
+
+function loadSample(type) {
+  document.getElementById('jwt-input').value = SAMPLES[type];
+  liveUpdate();
+  decode();
+}
+
+function b64decode(str) {
+  str = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (str.length % 4) str += '=';
+  try {
+    return JSON.parse(atob(str));
+  } catch {
+    return null;
+  }
+}
+
+function liveUpdate() {
+  const raw = document.getElementById('jwt-input').value.trim();
+  const visual = document.getElementById('jwt-visual');
+  if (!raw) { visual.style.display = 'none'; return; }
+
+  const parts = raw.split('.');
+  if (parts.length < 2) { visual.style.display = 'none'; return; }
+
+  visual.style.display = 'block';
+  visual.innerHTML =
+    `<span class="jwt-part-header">${escHtml(parts[0])}</span>` +
+    `<span class="jwt-dot">.</span>` +
+    `<span class="jwt-part-payload">${escHtml(parts[1] || '')}</span>` +
+    (parts[2] ? `<span class="jwt-dot">.</span><span class="jwt-part-signature">${escHtml(parts[2])}</span>` : '');
+}
+
+function decode() {
+  const raw = document.getElementById('jwt-input').value.trim();
+  const resultsEl = document.getElementById('results');
+
+  if (!raw) {
+    resultsEl.innerHTML = '';
+    resultsEl.classList.remove('show');
+    return;
+  }
+
+  const parts = raw.split('.');
+  if (parts.length < 2) {
+    resultsEl.innerHTML = `<div class="error-box">✗ Geçersiz JWT formatı. Token üç nokta ile ayrılmış üç bölümden oluşmalıdır.</div>`;
+    resultsEl.classList.add('show');
+    return;
+  }
+
+  const header  = b64decode(parts[0]);
+  const payload = b64decode(parts[1]);
+  const sig     = parts[2] || '';
+
+  if (!header || !payload) {
+    resultsEl.innerHTML = `<div class="error-box">✗ Base64 decode hatası. Token geçerli bir JWT değil.</div>`;
+    resultsEl.classList.add('show');
+    return;
+  }
+
+  // Time analysis
+  const now = Math.floor(Date.now() / 1000);
+  const isExpired = payload.exp ? payload.exp < now : null;
+  const isNotBefore = payload.nbf ? payload.nbf > now : null;
+  const iat = payload.iat ? new Date(payload.iat * 1000).toLocaleString('tr-TR') : null;
+  const exp = payload.exp ? new Date(payload.exp * 1000).toLocaleString('tr-TR') : null;
+  const nbf = payload.nbf ? new Date(payload.nbf * 1000).toLocaleString('tr-TR') : null;
+
+  const timeLeft = payload.exp
+    ? payload.exp > now
+      ? formatDuration(payload.exp - now) + ' kaldı'
+      : formatDuration(now - payload.exp) + ' önce doldu'
+    : null;
+
+  // Security checks
+  const checks = [];
+
+  // alg: none
+  if ((header.alg || '').toLowerCase() === 'none') {
+    checks.push({ ok: false, title: 'Algorithm: none — KRİTİK ZAFİYET', desc: 'Token imzasız. Herhangi bir içerik değiştirilebilir. Sunucu bu token\'ı kabul ediyorsa ciddi güvenlik açığı mevcut.' });
+  } else {
+    checks.push({ ok: true, title: 'İmzalama Algoritması: ' + (header.alg || '?'), desc: header.alg?.startsWith('RS') || header.alg?.startsWith('ES') ? 'Asimetrik algoritma — güvenli.' : 'Simetrik algoritma. Gizli anahtar güvenli saklanmalı.' });
+  }
+
+  // Expiry
+  if (payload.exp) {
+    checks.push({ ok: !isExpired, title: isExpired ? 'Token Süresi Dolmuş' : 'Token Geçerli', desc: isExpired ? `${exp} tarihinde sona erdi.` : `${exp} tarihine kadar geçerli.` });
+  } else {
+    checks.push({ ok: false, title: 'Süre (exp) Belirtilmemiş', desc: 'Bu token hiç sona ermez. Güvenlik açığı: token ele geçirilirse sonsuza kadar kullanılabilir.' });
+  }
+
+  // Sensitive fields
+  const sensitiveKeys = ['password', 'secret', 'pass', 'pwd', 'token', 'key', 'credit_card', 'ssn'];
+  const foundSensitive = Object.keys(payload).filter(k => sensitiveKeys.some(s => k.toLowerCase().includes(s)));
+  if (foundSensitive.length > 0) {
+    checks.push({ ok: false, title: 'Hassas Veri Tespit Edildi', desc: `"${foundSensitive.join('", "')}" alanları JWT payload'unda bulundu. JWT'de hassas veriler saklanmamalı — Base64 decode edilebilir.` });
+  } else {
+    checks.push({ ok: true, title: 'Hassas Veri Yok', desc: 'Payload\'da bilinen hassas alan adı tespit edilmedi.' });
+  }
+
+  // Signature present
+  if (!sig || sig.length < 10) {
+    checks.push({ ok: false, title: 'İmza Eksik veya Çok Kısa', desc: 'Token imzası yok ya da geçersiz görünüyor. Bütünlük doğrulaması yapılamaz.' });
+  } else {
+    checks.push({ ok: true, title: 'İmza Mevcut', desc: 'Token imzası var. Doğrulama sunucu tarafında gizli anahtar ile yapılır.' });
+  }
+
+  // nbf
+  if (isNotBefore) {
+    checks.push({ ok: false, title: 'Token Henüz Aktif Değil (nbf)', desc: `Token ${nbf} tarihinden önce kullanılamaz.` });
+  }
+
+  const goodCount = checks.filter(c => c.ok).length;
+  const scoreColor = goodCount === checks.length ? 'var(--green)' : goodCount >= checks.length / 2 ? 'var(--amber)' : 'var(--red)';
+  const scoreLabel = goodCount === checks.length ? 'Güvenli' : goodCount >= checks.length / 2 ? 'Dikkat' : 'Riskli';
+
+  // Build HTML
+  let html = `<div class="results-grid">`;
+
+  // HEADER card
+  html += `
+    <div class="result-card">
+      <div class="rc-head">
+        <span class="rc-dot" style="background:var(--red)"></span>
+        <span class="rc-label" style="color:var(--red)">Header</span>
+      </div>
+      <div class="rc-body">
+        ${Object.entries(header).map(([k,v]) => `
+          <div class="field-row">
+            <span class="field-key">${escHtml(k)}</span>
+            <span class="field-val ${k==='alg'&&String(v).toLowerCase()==='none'?'red':''}">${escHtml(String(v))}</span>
+          </div>`).join('')}
+      </div>
+    </div>`;
+
+  // PAYLOAD card
+  html += `
+    <div class="result-card">
+      <div class="rc-head">
+        <span class="rc-dot" style="background:var(--accent2)"></span>
+        <span class="rc-label" style="color:var(--accent2)">Payload</span>
+      </div>
+      <div class="rc-body">
+        ${Object.entries(payload).map(([k,v]) => {
+          let valClass = '';
+          let display = escHtml(String(v));
+          if (k === 'exp' || k === 'iat' || k === 'nbf') {
+            const date = new Date(Number(v) * 1000).toLocaleString('tr-TR');
+            if (k === 'exp') valClass = isExpired ? 'red' : 'green';
+            display = `${v} <span style="color:var(--dim);font-size:10px;">(${date})</span>`;
+          }
+          return `<div class="field-row">
+            <span class="field-key">${escHtml(k)}</span>
+            <span class="field-val ${valClass}">${display}</span>
+          </div>`;
+        }).join('')}
+        ${timeLeft ? `<div class="field-row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px;">
+          <span class="field-key" style="color:var(--dim)">kalan süre</span>
+          <span class="field-val ${isExpired?'red':'green'}">${timeLeft}</span>
+        </div>` : ''}
+      </div>
+    </div>`;
+
+  html += `</div>`;
+
+  // SIGNATURE card
+  html += `
+    <div class="result-card" style="margin-bottom:1rem;">
+      <div class="rc-head">
+        <span class="rc-dot" style="background:var(--cyan)"></span>
+        <span class="rc-label" style="color:var(--cyan)">Signature</span>
+      </div>
+      <div class="rc-body">
+        <div class="field-row">
+          <span class="field-key">imza</span>
+          <span class="field-val dim" style="font-size:11px;word-break:break-all;">${sig || '(yok)'}</span>
+        </div>
+        <div class="field-row">
+          <span class="field-key">durum</span>
+          <span class="field-val dim">Sunucu tarafında gizli anahtar ile doğrulanır — tarayıcıda doğrulanamaz.</span>
+        </div>
+      </div>
+    </div>`;
+
+  // SECURITY
+  html += `
+    <div class="security-card">
+      <div class="sc-head">
+        <span class="sc-title">Güvenlik Analizi</span>
+        <span class="sc-score" style="color:${scoreColor}">${scoreLabel} — ${goodCount}/${checks.length}</span>
+      </div>
+      <div class="sc-body">
+        ${checks.map(c => `
+          <div class="check-item">
+            <span class="check-icon">${c.ok ? '✓' : '✗'}</span>
+            <div class="check-text">
+              <div class="check-title" style="color:${c.ok?'var(--green)':'var(--red)'}">${c.title}</div>
+              <div class="check-desc">${c.desc}</div>
+            </div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+
+  // RAW JSON
+  html += `
+    <div class="raw-card">
+      <div class="rc-head">
+        <span class="rc-dot" style="background:var(--dim)"></span>
+        <span class="rc-label" style="color:var(--dim)">Raw JSON</span>
+      </div>
+      <div class="raw-body">${syntaxHighlight(JSON.stringify({header, payload}, null, 2))}</div>
+    </div>`;
+
+  resultsEl.innerHTML = html;
+  resultsEl.classList.add('show');
+}
+
+function clearAll() {
+  document.getElementById('jwt-input').value = '';
+  document.getElementById('jwt-visual').style.display = 'none';
+  document.getElementById('results').innerHTML = '';
+  document.getElementById('results').classList.remove('show');
+}
+
+function formatDuration(secs) {
+  if (secs < 60) return secs + ' saniye';
+  if (secs < 3600) return Math.floor(secs / 60) + ' dakika';
+  if (secs < 86400) return Math.floor(secs / 3600) + ' saat';
+  return Math.floor(secs / 86400) + ' gün';
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function syntaxHighlight(json) {
+  return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, match => {
+    if (/^"/.test(match)) {
+      if (/:$/.test(match)) return `<span class="json-key">${match}</span>`;
+      return `<span class="json-str">${match}</span>`;
+    }
+    if (/true|false/.test(match)) return `<span class="json-bool">${match}</span>`;
+    if (/null/.test(match)) return `<span class="json-null">${match}</span>`;
+    return `<span class="json-num">${match}</span>`;
+  });
+}
+
+// Auto decode on paste
+document.getElementById('jwt-input').addEventListener('paste', () => {
+  setTimeout(() => { liveUpdate(); decode(); }, 50);
+});
+</script>
+</body>
+</html>
